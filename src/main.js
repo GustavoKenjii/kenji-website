@@ -1,10 +1,17 @@
 import Lenis from 'lenis'
 
-// ---------- smooth scroll + single unified rAF (was 3 separate loops) ----------
-const lenis = new Lenis({ lerp: 0.12, wheelMultiplier: 1.0 })
-const reduceMotionMain = matchMedia('(prefers-reduced-motion: reduce)').matches
+// Safari desktop: disable Lenis to avoid jank with native threaded scrolling.
+const ua = navigator.userAgent
+const isSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Brave/.test(ua)
+const isTouchDevice = matchMedia('(hover: none)').matches
+const isSafariDesk = isSafari && !isTouchDevice
+if (isSafariDesk) document.documentElement.classList.add('safari-desk')
 
-// anchor scrolling through lenis
+// ---------- smooth scroll + single unified rAF (was 3 separate loops) ----------
+const reduceMotionMain = matchMedia('(prefers-reduced-motion: reduce)').matches
+const lenis = isSafariDesk ? null : new Lenis({ lerp: 0.12, wheelMultiplier: 1.0 })
+
+// anchor scrolling: Lenis where supported, native smooth scroll as fallback
 document.querySelectorAll('[data-scroll]').forEach(a => {
   a.addEventListener('click', e => {
     const id = a.getAttribute('href')
@@ -12,7 +19,13 @@ document.querySelectorAll('[data-scroll]').forEach(a => {
     e.preventDefault()
     document.body.classList.remove('menu-open')
     const el = document.querySelector(id === '#top' ? 'main' : id)
-    if (el) lenis.scrollTo(el, { offset: id === '#top' ? 0 : -10, duration: 1.0 })
+    if (!el) return
+    if (lenis) {
+      lenis.scrollTo(el, { offset: id === '#top' ? 0 : -10, duration: 1.0 })
+    } else {
+      const y = el.getBoundingClientRect().top + window.scrollY + (id === '#top' ? 0 : -10)
+      window.scrollTo({ top: Math.max(0, y), behavior: reduceMotionMain ? 'auto' : 'smooth' })
+    }
   })
 })
 
@@ -122,7 +135,7 @@ let lastAppliedY = -1
 let lastAppliedSmooth = 0
 
 function loop(time) {
-  lenis.raf(time)
+  if (lenis) lenis.raf(time)
   if (document.hidden) { requestAnimationFrame(loop); return }
 
   smooth += (vel - smooth) * 0.08
@@ -286,7 +299,10 @@ document.querySelectorAll('.sess-card').forEach(card => {
 })
 
 // ---------- back to top ----------
-document.getElementById('to-top').addEventListener('click', () => lenis.scrollTo(0, { duration: 1.1 }))
+document.getElementById('to-top').addEventListener('click', () => {
+  if (lenis) lenis.scrollTo(0, { duration: 1.1 })
+  else window.scrollTo({ top: 0, behavior: reduceMotionMain ? 'auto' : 'smooth' })
+})
 
 // ---------- sound badge: standalone soundcloud player (no section needed) ----------
 const soundWrap = document.getElementById('sound-wrap')
